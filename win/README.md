@@ -1,7 +1,7 @@
 # ABS Player for Windows
 
 The Audiobookshelf web client as a desktop app with a mini player in the notification area (tray).
-Version 1.3.15.
+Version 1.3.16.
 
 **[⬇ Download ABS-Player-Setup.exe](https://github.com/tlkounev/abs-player/releases/download/win-latest/ABS-Player-Setup.exe)**
 · [all releases](https://github.com/tlkounev/abs-player/releases)
@@ -22,6 +22,8 @@ On the first start enter the address of your Audiobookshelf server and sign in a
 - **Click** → show / hide the mini player.
 - **Double-click** → the full Audiobookshelf window.
 - **Closing the full window** hides it to the tray; playback continues.
+- A window remembered on a monitor that is no longer connected opens in the middle of the main monitor
+  (also when a monitor is disconnected while the app runs).
 - **Right-click** → menu: open, play / pause, *Play on*, change server, language, start at sign-in,
   check for updates, quit.
 

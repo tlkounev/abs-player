@@ -105,11 +105,32 @@ function isServerUrl(url) {
 }
 
 // ---------- main window (the full ABS web app) ----------
+/**
+ * Saved bounds of a window, or a centred position when they are on a monitor that is gone (otherwise the window
+ * opens off the screen: in Alt+Tab and on the taskbar, but invisible).
+ */
+function startBounds(saved, defW, defH) {
+  const b = { width: defW, height: defH, ...(saved || {}) };
+  if (popupSize.reachable(b, screen.getAllDisplays().map((d) => d.workArea))) return b;
+  return popupSize.centredIn(b, screen.getPrimaryDisplay().workArea);
+}
+
+/** Moves a window that is off every monitor (one was disconnected) to the middle of the main one. */
+function bringOnScreen(win) {
+  if (!win || win.isDestroyed() || win.isMinimized()) return;
+  const b = win.getBounds();
+  if (popupSize.reachable(b, screen.getAllDisplays().map((d) => d.workArea))) return;
+  const max = win.isMaximized();
+  if (max) win.unmaximize();
+  win.setBounds(popupSize.centredIn(max ? (config.bounds || b) : b, screen.getPrimaryDisplay().workArea));
+  if (max) win.maximize();
+}
+
 function createMain(showOnReady) {
-  const b = config.bounds || {};
+  const b = startBounds(config.bounds, 1280, 860);
   mainWin = new BrowserWindow({
-    width: b.width || 1280,
-    height: b.height || 860,
+    width: b.width,
+    height: b.height,
     x: b.x,
     y: b.y,
     minWidth: 420,
@@ -176,6 +197,7 @@ function showMain() {
   if (!config.serverUrl) return showSetup();
   if (!mainWin || mainWin.isDestroyed()) createMain(false);
   if (mainWin.isMinimized()) mainWin.restore();
+  bringOnScreen(mainWin);
   mainWin.show();
   mainWin.focus();
 }
@@ -607,9 +629,9 @@ async function openReader(id, mode, audioTime) {
     fs.writeFileSync(file + '.part', Buffer.from(await res.arrayBuffer()));
     fs.renameSync(file + '.part', file);
   }
-  const b = config.readerBounds || {};
+  const b = startBounds(config.readerBounds, 1000, 700);
   const win = new BrowserWindow({
-    width: b.width || 1000, height: b.height || 700, x: b.x, y: b.y,
+    width: b.width, height: b.height, x: b.x, y: b.y,
     minWidth: 520, minHeight: 400, backgroundColor: '#1e1e1e', autoHideMenuBar: true, show: false,
     icon: APP_ICON,
     webPreferences: { preload: path.join(__dirname, 'reader-preload.js'), contextIsolation: true, sandbox: true }
@@ -1123,6 +1145,13 @@ function createNotifyIcon() {
 
 // ---------- start ----------
 app.whenReady().then(() => {
+  // a monitor was disconnected / rearranged: windows left on it come back to the main one
+  const keepOnScreen = () => {
+    bringOnScreen(mainWin);
+    for (const r of readers.values()) bringOnScreen(r.win);
+  };
+  screen.on('display-removed', keepOnScreen);
+  screen.on('display-metrics-changed', keepOnScreen);
   // the ABS page may show notifications, copy to the clipboard, go fullscreen and choose the audio output
   // (speaker-selection); no microphone / camera
   const absSession = session.fromPartition('persist:abs');

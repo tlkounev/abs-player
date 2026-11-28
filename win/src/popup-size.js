@@ -53,4 +53,24 @@ function resizeBounds(edge, start, c, wa) {
   return { scale, bounds: { x, y, width: nw, height: nh } };
 }
 
-module.exports = { POPUP_W, POPUP_H, listBounds, resizeBounds };
+/**
+ * Is a window reachable on one of the monitors (work areas)? Its title bar strip must be visible: at least
+ * 100 px wide and 20 px high. A window saved on a monitor that is gone (dock, projector) is not.
+ */
+function reachable(r, areas) {
+  if (!r || ![r.x, r.y, r.width, r.height].every(Number.isFinite)) return false;
+  return areas.some((w) => {
+    const ix = Math.min(r.x + r.width, w.x + w.width) - Math.max(r.x, w.x);
+    const iy = Math.min(r.y + 40, w.y + w.height) - Math.max(r.y, w.y);
+    return ix >= 100 && iy >= 20;
+  });
+}
+
+/** The same size (at most the work area) centred on the work area `wa`. */
+function centredIn(r, wa) {
+  const width = Math.min(Math.round(r.width) || wa.width, wa.width);
+  const height = Math.min(Math.round(r.height) || wa.height, wa.height);
+  return { x: wa.x + Math.round((wa.width - width) / 2), y: wa.y + Math.round((wa.height - height) / 2), width, height };
+}
+
+module.exports = { POPUP_W, POPUP_H, listBounds, resizeBounds, reachable, centredIn };

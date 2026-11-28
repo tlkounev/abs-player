@@ -75,3 +75,16 @@ test('the scale stays between 100 and 200 % and inside the work area', () => {
   const r = resizeBounds('se', start, { x: 3000, y: 2000 }, small);
   assert.ok(r.bounds.height <= 400 && r.bounds.y >= 0 && r.bounds.y + r.bounds.height <= 400);
 });
+
+const { reachable, centredIn } = require('../src/popup-size.js');
+
+test('a window saved on a monitor that is gone is not reachable and gets centred', () => {
+  const areas = [{ x: 0, y: 0, width: 1920, height: 1040 }];
+  assert.ok(reachable({ x: 100, y: 100, width: 1280, height: 860 }, areas));
+  assert.ok(!reachable({ x: 2200, y: 100, width: 1280, height: 860 }, areas)); // the second monitor was on the right
+  assert.ok(!reachable({ x: 100, y: -900, width: 1280, height: 860 }, areas)); // title bar above the screen
+  assert.ok(!reachable({ x: -1250, y: 100, width: 1280, height: 860 }, areas)); // only 30 px visible
+  assert.ok(!reachable({ width: 1280, height: 860 }, areas));
+  assert.deepStrictEqual(centredIn({ x: 2200, y: 100, width: 1280, height: 860 }, areas[0]), { x: 320, y: 90, width: 1280, height: 860 });
+  assert.deepStrictEqual(centredIn({ width: 2560, height: 1400 }, areas[0]), { x: 0, y: 0, width: 1920, height: 1040 });
+});
