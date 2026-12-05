@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cz.ondra.absplayer.App
@@ -165,14 +167,29 @@ fun AppRoot(vm: MainViewModel) {
         // The screen below stays composed (keeps its scroll position) and visible while the player is dragged down.
         // On the TV the screen below is not composed: the remote's D-pad would otherwise walk through
         // its (hidden) buttons behind the player.
+        // Each screen of the stack keeps its saveable state (scroll positions of lists and grids, the tab) while
+        // another screen is on top, so going back from a book returns to the same place in the list.
+        val saved = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+        val keys = remember { mutableSetOf<String>() }
+        val live = vm.stack.mapIndexed { i, sc -> stateKey(i, sc) }.toSet()
+        LaunchedEffect(live) {
+            (keys - live).forEach { saved.removeState(it) } // screens that were closed start fresh next time
+            keys.retainAll(live)
+        }
         if (overlay && vm.app.isTv) PlayerScreen(vm)
         else {
-            ScreenFor(vm, if (overlay) vm.stack[vm.stack.size - 2] else top)
+            val i = if (overlay) vm.stack.size - 2 else vm.stack.size - 1
+            val shown = vm.stack[i]
+            val key = stateKey(i, shown)
+            keys += key
+            saved.SaveableStateProvider(key) { ScreenFor(vm, shown) }
             if (overlay) PlayerScreen(vm)
         }
         Sheets(vm)
     }
 }
+
+private fun stateKey(index: Int, s: Screen) = "$index:$s"
 
 @Composable
 private fun ScreenFor(vm: MainViewModel, s: Screen) {
