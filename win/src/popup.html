@@ -667,7 +667,7 @@ function render() {
   if (!dragging) setProgress(pendingSeek != null ? pendingSeek : st.currentTime);
   if (listOpen) {
     if (listTab === 'ch') updateChapterList();
-    else if (st.item.id !== histFor) loadHistory(true);
+    else if (st.item.id !== histFor || Date.now() - histAt >= HIST_REFRESH_MS) loadHistory(true); // every 10 s while open
   }
 }
 
@@ -975,6 +975,7 @@ let histRows = null;
 let histFor = '';
 let histAt = 0;
 let histGen = 0;
+const HIST_REFRESH_MS = 10000; // the players save the position every 10 s
 const ICON_WEB = '<svg class="k web" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2c2.2 2.2 2.2 9.8 0 12M8 2c-2.2 2.2-2.2 9.8 0 12"/></svg>';
 const ICON_GO = '<svg class="go" viewBox="0 0 16 16"><path d="M5 3.2v9.6a.6.6 0 0 0 .9.5l7.4-4.8a.6.6 0 0 0 0-1L5.9 2.7a.6.6 0 0 0-.9.5Z"/></svg>';
 
@@ -995,7 +996,7 @@ function setListTab(t) {
 async function loadHistory(force) {
   if (!st || !st.item) return;
   const id = st.item.id;
-  if (!force && id === histFor && histRows && Date.now() - histAt < 30000) { buildHistoryRows(); return; }
+  if (!force && id === histFor && histRows && Date.now() - histAt < HIST_REFRESH_MS) { buildHistoryRows(); return; }
   const gen = ++histGen;
   if (id !== histFor) { histRows = undefined; buildHistoryRows(); }
   histFor = id;

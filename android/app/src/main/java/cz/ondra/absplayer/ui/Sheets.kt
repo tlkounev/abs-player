@@ -273,7 +273,7 @@ private fun HistoryTab(vm: MainViewModel, tv: Boolean) {
     Spacer(Modifier.height(16.dp))
 }
 
-private const val HISTORY_REFRESH_MS = 30_000L
+internal const val HISTORY_REFRESH_MS = 10_000L
 
 /** Hold on the volume chip: slider + mute, as the Windows app volume popup. */
 @Composable

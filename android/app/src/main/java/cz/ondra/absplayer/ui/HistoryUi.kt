@@ -225,7 +225,7 @@ fun BookHistory(
     LaunchedEffect(itemId, liveSession) {
         while (true) {
             vm.loadSessions(itemId)?.let { sessions = it }
-            kotlinx.coroutines.delay(30_000)
+            kotlinx.coroutines.delay(HISTORY_REFRESH_MS)
         }
     }
     val posKey = (if (playing.itemId == itemId) playing.positionSec else positionSec ?: -1.0).toLong()
