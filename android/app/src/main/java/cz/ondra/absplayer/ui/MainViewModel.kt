@@ -417,14 +417,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return m
     }
 
-    /** History rows of a book, newest first; null = the server could not be asked. */
-    suspend fun loadHistory(
-        itemId: String,
-        chapters: List<cz.ondra.absplayer.player.ChapterInfo>,
-        positionSec: Double?,
-    ): List<cz.ondra.absplayer.player.HistoryEntry>? =
+    /** The book's listening sessions on the server; null = the server could not be asked. */
+    suspend fun loadSessions(itemId: String): List<cz.ondra.absplayer.data.ListeningSession>? =
         runCatching { app.api.listeningSessions(itemId) }.getOrNull()
-            ?.let { cz.ondra.absplayer.player.History.build(it, chapters, knownDevices(), positionSec) }
+
+    /**
+     * History rows of a book, newest first. When the book plays (here or on the controlled TV / PC), its session
+     * shows the live position, and "now" / "furthest" are measured from it.
+     */
+    fun historyRows(
+        itemId: String,
+        sessions: List<cz.ondra.absplayer.data.ListeningSession>,
+        chapters: List<cz.ondra.absplayer.player.ChapterInfo>,
+        playing: cz.ondra.absplayer.player.NowPlaying,
+        fallbackPositionSec: Double?,
+    ): List<cz.ondra.absplayer.player.HistoryEntry> {
+        val mine = playing.itemId == itemId
+        val pos = if (mine) playing.positionSec else fallbackPositionSec
+        val live = if (mine && playing.sessionId != null) {
+            cz.ondra.absplayer.player.History.Live(playing.sessionId, playing.positionSec, System.currentTimeMillis())
+        } else null
+        return cz.ondra.absplayer.player.History.build(sessions, chapters, knownDevices(), pos, live)
+    }
 
     // ------------------------------------------------------------------ e-book
 

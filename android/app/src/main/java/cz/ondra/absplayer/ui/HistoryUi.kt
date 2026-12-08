@@ -23,6 +23,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -215,13 +216,21 @@ fun BookHistory(
     positionSec: Double?,
     onPick: (HistoryEntry) -> Unit,
 ) {
-    var rows by remember(itemId) { mutableStateOf<List<HistoryEntry>?>(null) }
+    var sessions by remember(itemId) { mutableStateOf<List<cz.ondra.absplayer.data.ListeningSession>?>(null) }
     var open by remember(itemId) { mutableStateOf(false) }
     var all by remember(itemId) { mutableStateOf(false) }
-    val pos by rememberUpdatedState(positionSec)
-    val chs by rememberUpdatedState(chapters)
-    LaunchedEffect(itemId, chapters.size) {
-        rows = vm.loadHistory(itemId, chs, pos)
+    val playing by vm.playing.collectAsStateWithLifecycle()
+    val liveSession = if (playing.itemId == itemId) playing.sessionId else null
+    // reloaded while the screen is open (the player plays on under it) and when another session starts
+    LaunchedEffect(itemId, liveSession) {
+        while (true) {
+            vm.loadSessions(itemId)?.let { sessions = it }
+            kotlinx.coroutines.delay(30_000)
+        }
+    }
+    val posKey = (if (playing.itemId == itemId) playing.positionSec else positionSec ?: -1.0).toLong()
+    val rows = remember(sessions, posKey, chapters, liveSession) {
+        sessions?.let { vm.historyRows(itemId, it, chapters, playing, positionSec) }
     }
     val list = rows ?: return
     if (list.isEmpty()) return
@@ -249,7 +258,13 @@ fun BookHistory(
         if (open) {
             Column(Modifier.padding(start = 6.dp, end = 6.dp, bottom = 6.dp)) {
                 val shown = if (all) list else list.take(3)
+                var day = ""
                 shown.forEach { e ->
+                    val d = historyDay(e.updatedAt)
+                    if (d != day) {
+                        day = d
+                        HistoryDayHeader(d)
+                    }
                     HistoryRow(
                         e, goButton = false,
                         onPick = if (e.now) null else ({ onPick(e) }),

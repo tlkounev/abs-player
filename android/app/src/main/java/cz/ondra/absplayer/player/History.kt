@@ -45,13 +45,21 @@ object History {
         return KnownDevice(name, if (web) DeviceKind.WEB else DeviceKind.PHONE)
     }
 
+    /** The session that is playing now (here or on a TV / PC this device controls) and its live position. */
+    data class Live(val sessionId: String, val positionSec: Double, val at: Long)
+
     fun build(
         sessions: List<ListeningSession>,
         chapters: List<ChapterInfo>,
         known: Map<String, KnownDevice>,
         positionSec: Double?,
+        live: Live? = null,
     ): List<HistoryEntry> {
-        val rows = sessions
+        // the server has the playing session only as of its last sync: show where it is now
+        val merged = if (live == null) sessions else sessions.map {
+            if (it.id == live.sessionId) it.copy(endSec = live.positionSec, updatedAt = maxOf(it.updatedAt, live.at)) else it
+        }
+        val rows = merged
             .filter { it.updatedAt > 0 && abs(it.endSec - it.startSec) >= 1.0 }
             .sortedByDescending { it.updatedAt }
             .map { s ->

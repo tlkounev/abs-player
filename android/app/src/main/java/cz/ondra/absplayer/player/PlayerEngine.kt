@@ -348,6 +348,7 @@ class PlayerEngine(context: Context, private val app: App) : ChapterPlayer.Host 
             chapters = chapterInfos,
             durationSec = b?.durationSec ?: 0.0,
             positionSec = player.globalMs() / 1000.0,
+            sessionId = if (b != null) sync.currentSessionId else null,
             isPlaying = player.playWhenReady,
             isBuffering = exo.playbackState == Player.STATE_BUFFERING && exo.playWhenReady,
             isLoading = player.isLoadingBook,

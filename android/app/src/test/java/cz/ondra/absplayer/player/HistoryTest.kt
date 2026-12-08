@@ -72,4 +72,18 @@ class HistoryTest {
         assertEquals(1700000000000L, list[0].updatedAt)
         assertEquals(0, ListeningSession.listFrom(Json.parseToJsonElement("[]")).size)
     }
+
+    @Test
+    fun thePlayingSessionShowsTheLivePosition() {
+        // the server last saw this phone's session at 300 (start of ch. 3); it plays at 450 now
+        val rows = History.build(
+            listOf(s("mine", 280.0, 300.0, 5000), s("old", 100.0, 420.0, 3000)),
+            ch, emptyMap(), 450.0, History.Live("mine", 450.0, 9000),
+        )
+        assertEquals("mine", rows[0].id)
+        assertEquals(450.0, rows[0].endSec, 0.0)
+        assertEquals(9000L, rows[0].updatedAt)
+        assertTrue(rows[0].now)
+        assertFalse(rows.any { it.furthest })
+    }
 }

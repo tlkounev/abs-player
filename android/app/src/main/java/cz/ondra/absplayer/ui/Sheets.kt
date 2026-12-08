@@ -232,12 +232,18 @@ private fun HistoryTab(vm: MainViewModel, tv: Boolean) {
     val s by vm.playing.collectAsStateWithLifecycle()
     val target by vm.target.collectAsStateWithLifecycle()
     val itemId = s.itemId ?: return
-    val latest by androidx.compose.runtime.rememberUpdatedState(s)
-    var rows by remember(itemId) { mutableStateOf<List<cz.ondra.absplayer.player.HistoryEntry>?>(null) }
+    var sessions by remember(itemId) { mutableStateOf<List<cz.ondra.absplayer.data.ListeningSession>?>(null) }
     var loading by remember(itemId) { mutableStateOf(true) }
-    LaunchedEffect(itemId) {
-        rows = vm.loadHistory(itemId, latest.chapters, latest.positionSec)
-        loading = false
+    LaunchedEffect(itemId, s.sessionId) {
+        while (true) {
+            vm.loadSessions(itemId)?.let { sessions = it }
+            loading = false
+            delay(HISTORY_REFRESH_MS)
+        }
+    }
+    val posKey = s.positionSec.toLong()
+    val rows = remember(sessions, posKey, s.chapters, s.sessionId) {
+        sessions?.let { vm.historyRows(itemId, it, s.chapters, s, s.positionSec) }
     }
     val list = rows
     LazyColumn(
@@ -266,6 +272,8 @@ private fun HistoryTab(vm: MainViewModel, tv: Boolean) {
     }
     Spacer(Modifier.height(16.dp))
 }
+
+private const val HISTORY_REFRESH_MS = 30_000L
 
 /** Hold on the volume chip: slider + mute, as the Windows app volume popup. */
 @Composable

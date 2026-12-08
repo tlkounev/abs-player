@@ -41,6 +41,7 @@ class SyncManager(
     private val settings get() = app.settings
 
     private var sessionId: String? = null
+    val currentSessionId: String? get() = sessionId
     var itemId: String? = null
         private set
 

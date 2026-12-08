@@ -35,6 +35,8 @@ data class NowPlaying(
     val chaptersKey: String? = null,
     /** [chapters] left out: they are the ones of [chaptersKey] the client sent. */
     val chaptersOmitted: Boolean = false,
+    /** The ABS playback session of this playback: its row in the listening history shows the live position. */
+    val sessionId: String? = null,
 ) {
     val chapterIndex: Int
         get() {
