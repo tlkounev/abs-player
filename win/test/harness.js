@@ -112,10 +112,12 @@ app.whenReady().then(async () => {
   let listDir = null;
   // the real sizing of main.js (popup-size.js); the work area decides up / down (global.__dir)
   let listExtra = 0;
-  ipcMain.handle('popup:list', (_e, open, h) => {
+  ipcMain.handle('popup:list', (_e, panelOpen, h, strip) => {
     const b = popup.getBounds();
-    const want = Math.round(Math.max(80, Math.min(Number(h) || 300, 560)));
-    global.__listH = open ? want : 0;
+    const panel = panelOpen ? Math.round(Math.max(80, Math.min(Number(h) || 300, 560))) : 0;
+    const want = panel + Math.max(0, Math.min(Number(strip) || 0, 80));
+    const open = want > 0;
+    global.__listH = panel;
     const wa = (global.__dir || 'up') === 'up' ? { x: 0, y: b.y - 2000, width: 3000, height: 4000 } : { x: 0, y: b.y, width: 3000, height: 4000 };
     const k = global.__scale || 1;
     const r = popupSize.listBounds({ dir: listDir, extra: listExtra }, b, open, Math.round(want * k), wa, { w: Math.round(380 * k), h: Math.round(236 * k) });
@@ -278,6 +280,26 @@ app.whenReady().then(async () => {
   await jsP("document.getElementById('chClose').click()");
   await wait(500);
   check('history collapsed', popup.getBounds().height === 236);
+
+  // --- a jump of a minute or more: own session for the place before it, "Undo" bar under the controls ---
+  await exec(`(() => { const p = ${P}; p.currentTime = 1234; window.__net.length = 0; window.__routeSeek = true; })()`);
+  await exec("window.__absPlayer.cmd('seek', 5000)");
+  await wait(900);
+  const jnet = await exec('window.__net.join(\'|\')');
+  check('jump: old session ends before the jump: ' + jnet, jnet.includes('post:/api/session/sess1/sync:1234:12') && jnet.includes('post:/api/session/sess1/close') &&
+    jnet.includes('patch:/api/me/progress/li1:5000') && jnet.includes('post:/api/items/li1/play') && jnet.includes('phSeek:5000'));
+  check('jump: new session', (await exec(`${P}.playerHandler.currentSessionId`)) === 'sess2');
+  check('jump: undo bar', await jsP("!document.getElementById('jumpBar').classList.contains('hidden')"));
+  check('jump: text', (await jsP("document.getElementById('jumpTxt').textContent")) === 'Přeskočeno z Kapitola 3 · 3:30');
+  check('jump: window grows by the bar', popup.getBounds().height === 236 + 44);
+  await shot(popup, 'p-jump.png');
+  await exec('window.__net.length = 0');
+  await jsP("document.getElementById('jumpUndo').click()");
+  await wait(900);
+  check('jump: undo goes back', Math.round(await exec(`${P}.currentTime`)) === 1234);
+  check('jump: undo hides the bar', await jsP("document.getElementById('jumpBar').classList.contains('hidden')"));
+  check('jump: window back', popup.getBounds().height === 236);
+  await exec(`(() => { window.__routeSeek = false; const ph = ${P}.playerHandler; ph.currentSessionId = 'sess1'; ph.listeningTimeSinceSync = 12; })()`);
 
   await exec(`(() => { const p = ${P}; p.currentTime = 1234; })()`);
 

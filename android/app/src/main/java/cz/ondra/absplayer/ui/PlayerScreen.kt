@@ -309,10 +309,15 @@ fun PlayerScreen(vm: MainViewModel) {
             }
 
         }
+        // the "Undo" bar after a jump sits under the controls and takes over the space above the system bar
+        val undoBar = s.jumpFromSec != null && !wide
         val controls: @Composable () -> Unit = {
             // --- volume | ⏮ | ↺10 | ▶ | ↻10 | ⏭ | speed ---
             Row(
-                Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 18.dp, bottom = if (wide) 0.dp else 22.dp).navigationBarsPadding(),
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 10.dp, end = 10.dp, top = 18.dp, bottom = if (wide) 0.dp else if (undoBar) 12.dp else 22.dp)
+                    .then(if (undoBar) Modifier else Modifier.navigationBarsPadding()),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -358,6 +363,7 @@ fun PlayerScreen(vm: MainViewModel) {
                         infoRow()
                         bars()
                         controls()
+                        JumpBar(vm, Modifier.padding(top = 16.dp).widthIn(max = 460.dp).align(Alignment.End))
                     }
                 }
             }
@@ -372,6 +378,64 @@ fun PlayerScreen(vm: MainViewModel) {
             infoRow()
             bars()
             controls()
+            JumpBar(vm, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp).navigationBarsPadding())
+        }
+    }
+}
+
+/**
+ * After a jump of a minute or more (⏮ / ⏭, a chapter, dragging a bar, a history row): "Jumped from … · Undo" for a
+ * few seconds. Undo goes back to the place before the jump (also on a TV / PC this device controls).
+ */
+@Composable
+fun JumpBar(vm: MainViewModel, modifier: Modifier = Modifier) {
+    val s by vm.playing.collectAsStateWithLifecycle()
+    val target by vm.target.collectAsStateWithLifecycle()
+    var last by remember { mutableStateOf<Double?>(null) }
+    s.jumpFromSec?.let { last = it }
+    androidx.compose.animation.AnimatedVisibility(
+        visible = s.jumpFromSec != null,
+        modifier = modifier,
+        enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandVertically(),
+        exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically(),
+    ) {
+        val from = last ?: return@AnimatedVisibility
+        val place = s.chapterAtSec(from)?.let { (i, c) -> tr("histChapterAt", "n" to i + 1, "t" to formatClock(from - c.startSec)) }
+            ?: formatClock(from)
+        val full = tr("jumpedFrom", "t" to place)
+        val text = androidx.compose.ui.text.buildAnnotatedString {
+            val at = full.indexOf(place)
+            if (at < 0) append(full)
+            else {
+                append(full.substring(0, at))
+                pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.SemiBold))
+                append(place)
+                pop()
+                append(full.substring(at + place.length))
+            }
+        }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color(0xFF3A3A3A))
+                .padding(start = 14.dp, end = 6.dp)
+                .heightIn(min = 52.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(Ic.Undo, null, tint = C.Muted, modifier = Modifier.size(18.dp))
+            Text(text, color = C.Text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(20.dp))
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = FocusRing(C.Accent)) {
+                        target.seekTo(from)
+                    }
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+            ) {
+                Text(tr("undoJump"), color = C.Accent, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            }
         }
     }
 }
@@ -781,6 +845,8 @@ fun MiniPlayer(vm: MainViewModel, up: (() -> FocusRequester)? = null) {
     val s by vm.playing.collectAsStateWithLifecycle()
     val target by vm.target.collectAsStateWithLifecycle()
     val itemId = s.itemId ?: return
+    Column {
+    JumpBar(vm, Modifier.padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 6.dp))
     Row(
         Modifier
             .fillMaxWidth()
@@ -820,5 +886,6 @@ fun MiniPlayer(vm: MainViewModel, up: (() -> FocusRequester)? = null) {
         ) {
             Icon(if (s.isPlaying) Ic.WPause else Ic.WPlay, if (s.isPlaying) tr("pause") else tr("play"), tint = C.OnAccent, modifier = Modifier.size(24.dp))
         }
+    }
     }
 }

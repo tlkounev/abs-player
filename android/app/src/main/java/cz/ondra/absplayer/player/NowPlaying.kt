@@ -37,6 +37,8 @@ data class NowPlaying(
     val chaptersOmitted: Boolean = false,
     /** The ABS playback session of this playback: its row in the listening history shows the live position. */
     val sessionId: String? = null,
+    /** A jump of a minute or more just happened from here (s): the "Undo" bar offers to go back. */
+    val jumpFromSec: Double? = null,
 ) {
     val chapterIndex: Int
         get() {

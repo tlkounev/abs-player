@@ -56,6 +56,12 @@ function nowPlayingToPopup(np, extra) {
     jumpFwd: 30,
     sleepRemaining: typeof np.sleepSec === 'number' && np.sleepSec >= 0 ? np.sleepSec : null,
     notice: np.error || np.info || null,
+    jumpFrom: typeof np.jumpFromSec === 'number' ? np.jumpFromSec : null,
+    jumpAt: typeof np.jumpFromSec === 'number' && hasCh ? (() => {
+      let i = 0;
+      for (let k = 0; k < chs.length; k++) if (chs[k].startSec <= np.jumpFromSec + 0.001) i = k;
+      return { n: i + 1, t: Math.max(0, np.jumpFromSec - chs[i].startSec) };
+    })() : null,
     chaptersList: chs.map((c, i) => ({ n: i + 1, title: c.title, start: c.startSec, end: c.endSec }))
   };
 }
@@ -72,6 +78,7 @@ function popupToNowPlaying(st, chapters) {
     chapters: (chapters || []).map((c) => ({ title: c.title || '', startSec: c.start, endSec: c.end })),
     durationSec: st.duration || 0,
     positionSec: st.currentTime || 0,
+    jumpFromSec: typeof st.jumpFrom === 'number' ? st.jumpFrom : null,
     isPlaying: !!st.isPlaying,
     isBuffering: false,
     isLoading: !!st.loading,

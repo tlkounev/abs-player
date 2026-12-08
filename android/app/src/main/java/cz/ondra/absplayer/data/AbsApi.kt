@@ -287,6 +287,17 @@ class AbsApi(private val settings: Settings) {
     suspend fun listeningSessions(itemId: String, max: Int = 60): List<ListeningSession> =
         ListeningSession.listFrom(json.parseToJsonElement(get("/api/me/item/listening-sessions/$itemId?itemsPerPage=$max&page=0")))
 
+    /** Moves the server's progress (a new session starts there). */
+    suspend fun saveProgress(itemId: String, currentTime: Double, duration: Double) {
+        patch("/api/me/progress/$itemId", buildJsonObject {
+            put("currentTime", currentTime)
+            if (duration > 0) {
+                put("duration", duration)
+                put("progress", (currentTime / duration).coerceIn(0.0, 1.0))
+            }
+        })
+    }
+
     suspend fun setFinished(itemId: String, finished: Boolean) {
         patch("/api/me/progress/$itemId", buildJsonObject {
             put("isFinished", finished)

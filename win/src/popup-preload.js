@@ -6,7 +6,7 @@ contextBridge.exposeInMainWorld('abs', {
   openMain: () => ipcRenderer.send('popup:open-main'),
   hide: () => ipcRenderer.send('popup:hide'),
   cursor: () => ipcRenderer.invoke('popup:cursor'),
-  list: (open, h) => ipcRenderer.invoke('popup:list', open, h),
+  list: (open, h, strip) => ipcRenderer.invoke('popup:list', open, h, strip),
   resizeStart: () => ipcRenderer.send('popup:resize-start'),
   resize: (edge) => ipcRenderer.send('popup:resize', edge),
   resizeEnd: () => ipcRenderer.send('popup:resize-end'),

@@ -1,7 +1,7 @@
 # ABS Player for Windows
 
 The Audiobookshelf web client as a desktop app with a mini player in the notification area (tray).
-Version 1.3.16.
+Version 1.3.17.
 
 **[⬇ Download ABS-Player-Setup.exe](https://github.com/tlkounev/abs-player/releases/download/win-latest/ABS-Player-Setup.exe)**
 · [all releases](https://github.com/tlkounev/abs-player/releases)
@@ -42,6 +42,9 @@ On the first start enter the address of your Audiobookshelf server and sign in a
   (down when it sits at the top of the screen), the list scrolls to the current chapter, finished chapters
   have a tick, a click jumps to the chapter, *Search* filters by name (accent-insensitive) or number.
   Esc clears the search / closes the list.
+- **Undo a jump:** after a jump of a minute or more (chapter buttons, the chapter list, dragging a bar, history, also
+  in the full window) the mini player shows *Jumped from … · Undo* under the controls for 8 s. The jump also gives
+  the place before it a session of its own, so the listening history keeps where you were.
 - **Listening history:** the second tab of the chapter list (*Chapters | History*) – the book's listening sessions
   from every device: where each ended, the device, from–to and the chapter it started in, grouped by day.
   *now* = the current position, *furthest* = the furthest place reached; a click continues from there.

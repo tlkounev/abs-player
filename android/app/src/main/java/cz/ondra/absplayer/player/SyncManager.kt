@@ -42,6 +42,11 @@ class SyncManager(
 
     private var sessionId: String? = null
     val currentSessionId: String? get() = sessionId
+    /** Sessions of this device (the old one of a split still sends events). */
+    private val ownSessions = HashSet<String>()
+    /** A jump whose place before it is not on the server yet (a burst of ⏭ keeps the first place). */
+    private var pendingJumpFrom: Double? = null
+    val isAdopting: Boolean get() = adoptingRemote
     var itemId: String? = null
         private set
 
@@ -78,6 +83,7 @@ class SyncManager(
         val start = SyncRules.startPosition(explicitStartSec, local, server, s.currentTime, book.durationSec)
 
         sessionId = s.id
+        ownSessions += s.id
         itemId = id
         serverPosSec = serverTime
         pendingLocal = SyncRules.pendingAfterOpen(start, serverTime)
@@ -135,7 +141,7 @@ class SyncManager(
     /** Rule 2. */
     fun onRemoteProgress(ev: ProgressEvent) {
         if (ev.libraryItemId != itemId) return
-        if (ev.sessionId != null && ev.sessionId == sessionId) return
+        if (ev.sessionId != null && (ev.sessionId == sessionId || ev.sessionId in ownSessions)) return
         lastOtherDevice = ev.deviceDescription
         when (SyncRules.onRemote(ev.libraryItemId, ev.sessionId, ev.currentTime, itemId, sessionId, posSec(),
             player.isPlaying || player.isLoadingBook, SyncRules.pendingIsNewer(pendingSince, ev.lastUpdate))) {
@@ -161,14 +167,43 @@ class SyncManager(
         onInfo(tr("positionFrom", "t" to (device ?: tr("otherDevice"))))
     }
 
-    fun onUserSeek() {
+    /**
+     * The user moved the position. A jump of [JUMP_SEC] or more splits the server session: the old one ends at the
+     * place before the jump and a new one starts at the new place, so the listening history keeps where you were.
+     */
+    fun onUserSeek(fromSec: Double, toSec: Double) {
         if (adoptingRemote || itemId == null || player.isLoadingBook) return
         pendingLocal = true
         ownAt = System.currentTimeMillis()
         seekSyncJob?.cancel()
+        val jump = kotlin.math.abs(toSec - fromSec) >= JUMP_SEC
+        val from = if (jump) (pendingJumpFrom ?: fromSec).also { pendingJumpFrom = it } else null
         seekSyncJob = scope.launch {
-            delay(1_500)
+            if (from != null) splitSession(from, toSec) else delay(1_500)
             syncNow()
+        }
+    }
+
+    private suspend fun splitSession(fromSec: Double, toSec: Double) = mutex.withLock {
+        val id = itemId ?: return@withLock
+        val sid = sessionId ?: return@withLock
+        val listened = listenedMs
+        try {
+            api.syncSession(sid, fromSec, listened / 1000.0, durSec())
+            listenedMs = (listenedMs - listened).coerceAtLeast(0)
+            pendingJumpFrom = null
+            runCatching { api.closeSession(sid) }
+            // the new session starts where the server's progress is: at the new place
+            runCatching { api.saveProgress(id, toSec, durSec()) }
+            val s = api.startPlay(id)
+            if (itemId == id) {
+                sessionId = s.id
+                ownSessions += s.id
+            } else runCatching { api.closeSession(s.id) }
+        } catch (e: IOException) {
+            Log.w(TAG, "Split failed: ${e.message}") // offline: the normal sync carries on
+        } catch (e: ApiException) {
+            Log.w(TAG, "Split failed: ${e.code} ${e.message}")
         }
     }
 
@@ -227,6 +262,7 @@ class SyncManager(
                 // Session expired on the server (restart, cleanup): open a new one and retry.
                 sid = api.startPlay(id).id
                 sessionId = sid
+                ownSessions += sid
                 api.syncSession(sid, pos, listened / 1000.0, dur)
             }
             listenedMs = (listenedMs - listened).coerceAtLeast(0)
@@ -299,6 +335,8 @@ class SyncManager(
     }
 
     companion object {
+        /** A move at least this long (s) is a jump: own session in the history, "Undo" bar. */
+        const val JUMP_SEC = 60.0
         private const val TAG = "AbsSync"
     }
 }

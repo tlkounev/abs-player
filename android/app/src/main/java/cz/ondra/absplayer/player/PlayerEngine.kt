@@ -125,6 +125,7 @@ class PlayerEngine(context: Context, private val app: App) : ChapterPlayer.Host 
 
     override suspend fun loadBook(itemId: String, startMs: Long?) {
         error = null
+        jumpFrom = null
         publish()
         try {
             val (book, startSec) = sync.open(itemId, startMs?.let { it / 1000.0 })
@@ -140,14 +141,32 @@ class PlayerEngine(context: Context, private val app: App) : ChapterPlayer.Host 
 
     override suspend fun beforePlay() = sync.beforePlay()
 
-    override fun onUserSeek() {
-        sync.onUserSeek()
+    /** Where a jump started (s): the "Undo" bar, for [JUMP_BAR_MS]; a jump right after keeps the first place. */
+    private var jumpFrom: Double? = null
+    private var jumpUntil = 0L
+
+    override fun onUserSeek(fromMs: Long, toMs: Long) {
+        val from = fromMs / 1000.0
+        val to = toMs / 1000.0
+        if (!sync.isAdopting) {
+            val now = SystemClock.elapsedRealtime()
+            val jf = jumpFrom?.takeIf { now < jumpUntil }
+            when {
+                jf != null && kotlin.math.abs(to - jf) < 1.5 -> jumpFrom = null // "Undo" (also from a remote)
+                kotlin.math.abs(to - from) >= SyncManager.JUMP_SEC -> {
+                    jumpFrom = jf ?: from
+                    jumpUntil = now + JUMP_BAR_MS
+                }
+            }
+        }
+        sync.onUserSeek(from, to)
         publish()
     }
 
     override fun onTick() {
         sync.tick()
         checkSleep()
+        if (jumpFrom != null && SystemClock.elapsedRealtime() >= jumpUntil) jumpFrom = null
         publish()
     }
 
@@ -349,6 +368,7 @@ class PlayerEngine(context: Context, private val app: App) : ChapterPlayer.Host 
             durationSec = b?.durationSec ?: 0.0,
             positionSec = player.globalMs() / 1000.0,
             sessionId = if (b != null) sync.currentSessionId else null,
+            jumpFromSec = if (b != null) jumpFrom else null,
             isPlaying = player.playWhenReady,
             isBuffering = exo.playbackState == Player.STATE_BUFFERING && exo.playWhenReady,
             isLoading = player.isLoadingBook,
@@ -368,6 +388,8 @@ class PlayerEngine(context: Context, private val app: App) : ChapterPlayer.Host 
     companion object {
         /** Skip length of ↺ / ↻ (same as the Windows app). */
         const val SKIP_SEC = 10.0
+        /** How long the "Undo" bar stays after a jump. */
+        const val JUMP_BAR_MS = 8_000L
         const val CMD_REWIND = "abs.REWIND"
         const val CMD_FORWARD = "abs.FORWARD"
         const val CMD_SPEED = "abs.SPEED"

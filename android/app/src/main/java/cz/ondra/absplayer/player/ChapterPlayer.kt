@@ -35,8 +35,8 @@ class ChapterPlayer(
         suspend fun loadBook(itemId: String, startMs: Long?)
         /** Runs before playback (re)starts; may move the position to a newer one from the server. */
         suspend fun beforePlay()
-        /** The user moved the position. */
-        fun onUserSeek()
+        /** The user moved the position (book time, ms). */
+        fun onUserSeek(fromMs: Long, toMs: Long)
         fun onTick()
     }
 
@@ -187,13 +187,14 @@ class ChapterPlayer(
     /** Seek to an absolute book position (goes through [handleSeek] so listeners are informed). */
     fun seekToBook(ms: Long) {
         if (book == null) return
+        val from = globalMs()
         val target = ms.coerceIn(0, maxOf(0, durationMs() - 500))
         val (ti, off) = locate(target)
         exo.seekTo(ti, off)
         lastChapter = chapterAt(target)
         pendingSeekDiscontinuity = true
         invalidateState()
-        host.onUserSeek()
+        host.onUserSeek(from, target)
     }
 
     fun skipBy(deltaMs: Long) = seekToBook(globalMs() + deltaMs)
@@ -272,9 +273,10 @@ class ChapterPlayer(
         // A chapter of the book that is already loaded: just seek to it.
         val chapter = item.mediaId.substringAfter('#', "").toIntOrNull()
         if (book?.itemId == itemId && chapter != null && chapter in chStart.indices) {
+            val from = globalMs()
             val (ti, off) = locate(chStart[chapter])
             exo.seekTo(ti, off)
-            host.onUserSeek()
+            host.onUserSeek(from, chStart[chapter])
             return Futures.immediateVoidFuture()
         }
         playAfterLoad = exo.playWhenReady
@@ -341,10 +343,11 @@ class ChapterPlayer(
         val idx = if (abs in chStart.indices) abs else chapterAt(globalMs())
         val within = if (positionMs == C.TIME_UNSET) 0 else positionMs
         val target = (chStart[idx] + within).coerceIn(0, maxOf(0, durationMs() - 500))
+        val from = globalMs()
         val (ti, off) = locate(target)
         exo.seekTo(ti, off)
         lastChapter = chapterAt(target)
-        host.onUserSeek()
+        host.onUserSeek(from, target)
         return Futures.immediateVoidFuture()
     }
 

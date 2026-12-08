@@ -919,11 +919,13 @@ ipcMain.on('popup:hide', () => hidePopup());
 
 // chapter list: the window grows up (if there is room above), otherwise down; collapsing restores the position
 // h = how much the window grows (chapter list fixed LIST_H, "Play on" by its content)
-ipcMain.handle('popup:list', (_e, open, h) => {
+// open/h = a panel (chapter list, Play on); strip = the "Undo" bar under the controls (also without a panel)
+ipcMain.handle('popup:list', (_e, open, h, strip) => {
   if (!popupWin || popupWin.isDestroyed()) return null;
   const b = popupWin.getBounds();
-  const want = Math.round(Math.max(80, Math.min(Number(h) || LIST_H, 560)));
-  const r = popupSize.listBounds({ dir: listDir, extra: listExtra }, b, open, Math.round(want * popupScale),
+  const panel = open ? Math.round(Math.max(80, Math.min(Number(h) || LIST_H, 560))) : 0;
+  const want = panel + Math.max(0, Math.min(Number(strip) || 0, 80));
+  const r = popupSize.listBounds({ dir: listDir, extra: listExtra }, b, want > 0, Math.round(want * popupScale),
     screen.getDisplayMatching(b).workArea, { w: PW(), h: PH() });
   if (r.bounds) popupWin.setBounds(r.bounds);
   listDir = r.s.dir;

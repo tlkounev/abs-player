@@ -22,7 +22,12 @@ const player = {
     getCurrentTime() { return player.currentTime; },
     playPause() { this.playerPlaying = !this.playerPlaying; player.isPlaying = this.playerPlaying; },
     play() { this.playerPlaying = true; player.isPlaying = true; },
-    seek(t, shouldSync) { net.push('phSeek:' + Math.round(t) + (shouldSync === false ? '' : ':sync')); player.currentTime = t; }
+    seek(t, shouldSync) { net.push('phSeek:' + Math.round(t) + (shouldSync === false ? '' : ':sync')); player.currentTime = t; },
+    get libraryItem() { return player.streamLibraryItem; },
+    getDuration() { return player.totalDuration; },
+    getDeviceId() { return 'dev-pc'; },
+    setSessionId(id) { this.currentSessionId = id; },
+    sendProgressSync(t) { net.push('progressSync:' + Math.round(t)); }
   },
   streamLibraryItem: { id: 'li1', updatedAt: 1, media: { coverPath: '/cover.svg' } },
   title: 'Stopařův průvodce po Galaxii',
@@ -41,7 +46,8 @@ const player = {
   closePlayer() { net.push('closePlayer'); this.streamLibraryItem = null; },
   jumpForward() { log.push('jumpFwd'); this.currentTime += 30; },
   jumpBackward() { log.push('jumpBack'); this.currentTime -= 10; },
-  seek(t) { log.push('seek:' + Math.round(t)); this.currentTime = t; },
+  // the real MediaPlayerContainer seeks through playerHandler.seek (the tests that need it set __routeSeek)
+  seek(t) { log.push('seek:' + Math.round(t)); if (window.__routeSeek) this.playerHandler.seek(t); else this.currentTime = t; },
   setPlaybackRate(r) { this.currentPlaybackRate = r; }
 };
 window.$nuxt = {
@@ -59,7 +65,11 @@ window.$nuxt = {
       if (url.startsWith('/api/me/progress/')) { net.push('get:' + url); return window.__serverProgress; }
       return { libraryItems: [] };
     },
-    $post: async (url, body) => { net.push('post:' + url + ':' + Math.round(body.currentTime) + ':' + body.timeListened); return {}; }
+    $post: async (url, body) => {
+      net.push('post:' + url + (body && body.currentTime != null ? ':' + Math.round(body.currentTime) + ':' + body.timeListened : ''));
+      return url.endsWith('/play') ? { id: 'sess2' } : {};
+    },
+    $patch: async (url, body) => { net.push('patch:' + url + ':' + Math.round(body.currentTime)); return {}; }
   },
   $eventBus: { $emit: (n, p) => log.push(n + ':' + JSON.stringify(p)) }
 };

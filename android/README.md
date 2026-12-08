@@ -1,7 +1,7 @@
 # ABS Player for Android
 
 An Audiobookshelf client for the phone, Android Auto and Android TV / Google TV – all in one APK.
-Version 1.6.16.
+Version 1.6.17.
 
 **[⬇ Download ABS-Player-Android.apk](https://github.com/tlkounev/abs-player/releases/download/android-latest/ABS-Player-Android.apk)**
 · [all releases](https://github.com/tlkounev/abs-player/releases)
@@ -33,6 +33,10 @@ Version 1.6.16.
   - a chapter bar and a thin bar for the whole book. Both can be dragged, and the labels follow while dragging.
     Times show elapsed and remaining, adjusted to the playback speed;
   - controls: volume | ⏮ | ↺10 | ▶ | ↻10 | ⏭ | speed.
+- **Undo a jump:** after a jump of a minute or more (⏮ / ⏭, a chapter, dragging a bar, a history row) a bar
+  *Jumped from Chapter 31 · 27:45 · Undo* shows for 8 s (in the player under the controls, elsewhere above the mini
+  player; on the TV ↓ reaches it). The jump also ends the server session at the place before it and starts a new one,
+  so the listening history keeps where you were – on every device.
 - **Double tap** on the left / right half of the cover area = back / forward right away by the step of the ↺ / ↻ buttons (as on
   YouTube); every further quick tap on the same side adds one more step. The top bar (close, drag handle) is not part of it.
 - Volume: tap = mute, hold = vertical slider. Speed: tap = next step 0.75–2×, hold = − / + by 0.05.

@@ -167,10 +167,81 @@
     const cur = currentTime(vm);
     const known = watch.syncedPos != null ? watch.syncedPos : cur;
     if (Math.abs(p.currentTime - known) > 3 && Math.abs(p.currentTime - cur) > 3) {
-      ph.seek(p.currentTime, false);
+      quietSeek(ph, p.currentTime);
       watch.syncedPos = p.currentTime;
       notify('moved');
     }
+  }
+
+  // ---------- jumps: "Undo" bar and a session of its own for the place before the jump ----------
+  const JUMP_SEC = 60;
+  const JUMP_BAR_MS = 8000;
+  const jump = { from: null, until: 0, quiet: false, pendingFrom: null };
+
+  /** { n, t }: chapter number and the time in it, or null without chapters. */
+  function chapterPlace(chapters, sec) {
+    if (!chapters || chapters.length < 2) return null;
+    let i = 0;
+    for (let k = 0; k < chapters.length; k++) if (chapters[k].start <= sec + 0.001) i = k;
+    return { n: i + 1, t: Math.max(0, sec - chapters[i].start) };
+  }
+
+  function quietSeek(ph, t) {
+    jump.quiet = true;
+    try { ph.seek(t, false); } finally { jump.quiet = false; }
+  }
+
+  /**
+   * A jump of a minute or more: the web player's session ends at the place before it and a new one starts at the new
+   * place (as the Android app does), so the listening history keeps where you were.
+   */
+  async function splitSession(ph, from, to) {
+    const sid = ph.currentSessionId;
+    const item = ph.libraryItem;
+    if (!sid || !item || ph.isHlsTranscode || ph.episodeId) return false;
+    const ax = axios();
+    // the player's own syncs go nowhere meanwhile, so nothing writes the new place into the old session
+    ph.currentSessionId = null;
+    try {
+      const listened = Math.max(0, Math.floor(ph.listeningTimeSinceSync || 0));
+      ph.listeningTimeSinceSync = 0;
+      await ax.$post(`/api/session/${sid}/sync`, { timeListened: listened, currentTime: from }, { progress: false, timeout: 9000 });
+      jump.pendingFrom = null;
+      await ax.$post(`/api/session/${sid}/close`, null, { progress: false, timeout: 6000 }).catch(() => {});
+      const duration = ph.getDuration ? ph.getDuration() : 0;
+      await ax.$patch(`/api/me/progress/${item.id}`, duration > 0 ? { currentTime: to, duration, progress: Math.min(1, to / duration) } : { currentTime: to }, { progress: false }).catch(() => {});
+      const ses = await ax.$post(`/api/items/${item.id}/play`, {
+        deviceInfo: { clientName: 'Abs Web', deviceId: ph.getDeviceId ? ph.getDeviceId() : undefined },
+        forceDirectPlay: true, forceTranscode: false, mediaPlayer: 'html5', supportedMimeTypes: []
+      }, { progress: false, timeout: 9000 });
+      if (ph.libraryItem === item && ses && ses.id) {
+        ph.setSessionId(ses.id);
+        ph.lastSyncTime = 0;
+        if (!ph.playerPlaying) ph.sendProgressSync(ph.getCurrentTime());
+        return true;
+      }
+      if (ses && ses.id) ax.$post(`/api/session/${ses.id}/close`, null, { progress: false }).catch(() => {});
+    } catch (e) {
+      if (ph.currentSessionId === null && ph.libraryItem === item) ph.currentSessionId = sid; // offline: carry on
+    }
+    return false;
+  }
+
+  function onSeek(ph, from, to) {
+    if (jump.quiet || !ph.player || !isFinite(from) || !isFinite(to)) return false;
+    const now = Date.now();
+    const active = jump.from != null && now < jump.until;
+    const big = Math.abs(to - from) >= JUMP_SEC;
+    if (active && Math.abs(to - jump.from) < 1.5) jump.from = null; // "Undo" (from the popup or a phone)
+    else if (big) {
+      jump.from = active ? jump.from : from;
+      jump.until = now + JUMP_BAR_MS;
+    }
+    if (!big) return false;
+    const start = jump.pendingFrom != null ? jump.pendingFrom : from;
+    jump.pendingFrom = start;
+    splitSession(ph, start, to);
+    return true;
   }
 
   /** Wraps the player's play/playPause with the server check (once per PlayerHandler instance). */
@@ -178,6 +249,17 @@
     const ph = vm.playerHandler;
     if (!ph || ph.__absPlayerPatched) return;
     ph.__absPlayerPatched = true;
+    if (typeof ph.seek === 'function') {
+      // every seek of the web player (popup, web page chapters / bar, phone): a jump splits the session
+      const origSeek = ph.seek.bind(ph);
+      ph.seek = function (time, shouldSync = true) {
+        let from = NaN;
+        try { from = ph.getCurrentTime(); } catch (e) {}
+        const big = onSeek(ph, from, time);
+        // a big jump syncs the new session itself (the old one must end at the place before the jump)
+        return origSeek(time, big ? false : shouldSync);
+      };
+    }
     if (typeof ph.playPause === 'function') {
       const origPlayPause = ph.playPause.bind(ph);
       ph.playPause = function () {
@@ -204,7 +286,7 @@
     if (p.lastUpdate <= watch.pausedAt + 1500) return; // a change from before the pause (or our own)
     const cur = currentTime(vm);
     if (Math.abs(p.currentTime - cur) > 3) {
-      ph.seek(p.currentTime, false);
+      quietSeek(ph, p.currentTime);
       watch.syncedPos = p.currentTime;
       notify('moved');
     }
@@ -289,6 +371,8 @@
       jumpBack: ph.jumpBackwardAmount || 10,
       jumpFwd: ph.jumpForwardAmount || 10,
       sleepRemaining: vm.sleepTimerSet ? vm.sleepTimerRemaining : null,
+      jumpFrom: jump.from != null && Date.now() < jump.until ? jump.from : null,
+      jumpAt: jump.from != null && Date.now() < jump.until ? chapterPlace(chapters, jump.from) : null,
       notice: Date.now() < watch.noticeUntil ? watch.notice : null
     };
   }
