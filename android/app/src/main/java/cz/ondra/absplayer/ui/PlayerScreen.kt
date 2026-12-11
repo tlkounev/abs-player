@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.mutableLongStateOf
@@ -311,6 +312,19 @@ fun PlayerScreen(vm: MainViewModel) {
         }
         // the "Undo" bar after a jump sits under the controls and takes over the space above the system bar
         val undoBar = s.jumpFromSec != null && !wide
+        // TV: focus left on ⏮ / ↺ / ↻ / ⏭ goes back to Play after a while without a key press
+        var skipFocus by remember { mutableIntStateOf(0) } // how many of the four have focus (0 / 1)
+        var skipUsed by remember { mutableIntStateOf(0) }
+        if (vm.app.isTv) LaunchedEffect(skipFocus, skipUsed) {
+            if (skipFocus > 0) {
+                delay(SKIP_FOCUS_BACK_MS)
+                runCatching { playFocus.requestFocus() }
+            }
+        }
+        val skipMod = Modifier.onFocusChanged { f ->
+            if (f.isFocused) { skipFocus = 1; skipUsed++ } else if (!f.hasFocus) skipFocus = 0
+        }
+        fun used(action: () -> Unit): () -> Unit = { skipUsed++; action() }
         val controls: @Composable () -> Unit = {
             // --- volume | ⏮ | ↺10 | ▶ | ↻10 | ⏭ | speed ---
             Row(
@@ -323,8 +337,8 @@ fun PlayerScreen(vm: MainViewModel) {
             ) {
                 VolumeButton(s, target)
                 val hasCh = s.chapters.size > 1
-                IconBtn(Ic.WPrev, tr("prevCh"), size = 48.dp, iconSize = 26.dp, enabled = hasCh) { target.prev() }
-                IconBtn(Ic.WBack, tr("back", "s" to SKIP.toInt()), size = 48.dp, iconSize = 30.dp) { target.skip(-SKIP) }
+                IconBtn(Ic.WPrev, tr("prevCh"), skipMod, size = 48.dp, iconSize = 26.dp, enabled = hasCh, onClick = used { target.prev() })
+                IconBtn(Ic.WBack, tr("back", "s" to SKIP.toInt()), skipMod, size = 48.dp, iconSize = 30.dp, onClick = used { target.skip(-SKIP) })
                 val playSrc = remember { MutableInteractionSource() }
                 val playFocused by playSrc.collectIsFocusedAsState()
                 Box(
@@ -342,8 +356,8 @@ fun PlayerScreen(vm: MainViewModel) {
                         tint = C.OnAccent, modifier = Modifier.size(32.dp),
                     )
                 }
-                IconBtn(Ic.WFwd, tr("fwd", "s" to SKIP.toInt()), size = 48.dp, iconSize = 30.dp) { target.skip(SKIP) }
-                IconBtn(Ic.WNext, tr("nextCh"), size = 48.dp, iconSize = 26.dp, enabled = hasCh) { target.next() }
+                IconBtn(Ic.WFwd, tr("fwd", "s" to SKIP.toInt()), skipMod, size = 48.dp, iconSize = 30.dp, onClick = used { target.skip(SKIP) })
+                IconBtn(Ic.WNext, tr("nextCh"), skipMod, size = 48.dp, iconSize = 26.dp, enabled = hasCh, onClick = used { target.next() })
                 SpeedButton(s, target)
             }
         }
@@ -486,6 +500,9 @@ private fun SeekTapArea(enabled: Boolean, onSkip: (Double) -> Unit, modifier: Mo
 }
 
 private const val SEEK_TAP_WINDOW_MS = 600L
+
+/** TV: how long the focus may stay on a skip button without a key press before it goes back to Play. */
+private const val SKIP_FOCUS_BACK_MS = 5_000L
 
 /** Tap = mute / unmute, hold = vertical slider above the button (like the Windows volume popup). */
 @OptIn(ExperimentalFoundationApi::class)

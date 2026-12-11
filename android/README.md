@@ -1,7 +1,7 @@
 # ABS Player for Android
 
 An Audiobookshelf client for the phone, Android Auto and Android TV / Google TV – all in one APK.
-Version 1.6.18.
+Version 1.6.19.
 
 **[⬇ Download ABS-Player-Android.apk](https://github.com/tlkounev/abs-player/releases/download/android-latest/ABS-Player-Android.apk)**
 · [all releases](https://github.com/tlkounev/abs-player/releases)
@@ -74,7 +74,7 @@ Version 1.6.18.
   - the focused item has an orange frame, the Play button turns white and grows;
   - book detail starts on *Continue*, the player on Play;
   - the chapter list and *History* open as a panel on the right; OK on a history row continues from there;
-  - in the player ↑ / ↓ move between rows; ← / → seek 10 s on the chapter bar and 1 minute on the book bar
+  - in the player ↑ / ↓ move between rows; focus left on ⏮ / ↺ / ↻ / ⏭ goes back to Play after 5 s without a key press; ← / → seek 10 s on the chapter bar and 1 minute on the book bar
     (the knob of the selected bar pulses);
   - moving across the tabs switches the content right away; ↓ from the tabs or search goes to the first visible item;
   - the keyboard opens only after pressing OK in a text field.
