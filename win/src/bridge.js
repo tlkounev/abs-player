@@ -18,6 +18,8 @@
     sessionAt: 0,      // when the current session started (ms)
     syncedPos: null,   // the position we believe the server has
     pausedAt: 0,       // when we paused (ms, PC clock)
+    checkedAt: 0,      // last look at the server while paused (ms)
+    verify: false,     // the server could not be read before play: look before the next sync writes
     notice: null,
     noticeUntil: 0
   };
@@ -162,8 +164,12 @@
     const ph = vm.playerHandler;
     if (!item || !ph) return;
     if (Date.now() - watch.sessionAt < 5000) return; // just loaded with the start position
-    const p = await withTimeout(axios().$get(`/api/me/progress/${item.id}`).catch(() => null), 2500);
-    if (!p || typeof p.currentTime !== 'number') return;
+    const p = await withTimeout(axios().$get(`/api/me/progress/${item.id}`).catch(() => null), 4000);
+    if (!p || typeof p.currentTime !== 'number') {
+      watch.verify = true; // waking up / no network: the first sync checks first (never overwrite a newer position)
+      return;
+    }
+    watch.verify = false;
     const cur = currentTime(vm);
     const known = watch.syncedPos != null ? watch.syncedPos : cur;
     if (Math.abs(p.currentTime - known) > 3 && Math.abs(p.currentTime - cur) > 3) {
@@ -260,6 +266,27 @@
         return origSeek(time, big ? false : shouldSync);
       };
     }
+    if (typeof ph.sendProgressSync === 'function') {
+      const origSync = ph.sendProgressSync.bind(ph);
+      ph.sendProgressSync = function (t) {
+        if (!watch.verify) return origSync(t);
+        // the server was not readable before play: a newer position from another device wins over ours
+        const item = vm.streamLibraryItem;
+        axios().$get(`/api/me/progress/${item.id}`, { progress: false }).then((p) => {
+          if (!p || typeof p.currentTime !== 'number') return; // still offline: the player keeps trying
+          watch.verify = false;
+          const known = watch.syncedPos;
+          if (p.lastUpdate > watch.pausedAt + 1500 && known != null && Math.abs(p.currentTime - known) > 3 &&
+              Math.abs(p.currentTime - currentTime(vm)) > 3) {
+            quietSeek(ph, p.currentTime);
+            watch.syncedPos = p.currentTime;
+            notify('moved');
+            return;
+          }
+          origSync(t);
+        }, () => {});
+      };
+    }
     if (typeof ph.playPause === 'function') {
       const origPlayPause = ph.playPause.bind(ph);
       ph.playPause = function () {
@@ -274,6 +301,30 @@
       };
     }
   }
+
+  /**
+   * Paused: ask the server itself now and then too – the socket that updates the store drops (PC asleep, network
+   * change) and then a position from another device would never arrive.
+   */
+  async function pollWhilePaused(vm, force) {
+    const item = vm.streamLibraryItem;
+    const ph = vm.playerHandler;
+    if (!item || !ph || !ph.player || vm.isPlaying) return;
+    if (!force && Date.now() - watch.checkedAt < PAUSED_POLL_MS) return;
+    if (Date.now() - watch.sessionAt < 5000) return; // just loaded with the intended start position
+    watch.checkedAt = Date.now();
+    const p = await withTimeout(axios().$get(`/api/me/progress/${item.id}`, { progress: false }).catch(() => null), 6000);
+    if (!p || typeof p.currentTime !== 'number' || !p.lastUpdate || vm.isPlaying || vm.streamLibraryItem !== item) return;
+    if (p.lastUpdate <= watch.pausedAt + 1500) return; // from before the pause (or our own)
+    const cur = currentTime(vm);
+    if (Math.abs(p.currentTime - cur) > 3) {
+      quietSeek(ph, p.currentTime);
+      watch.syncedPos = p.currentTime;
+      notify('moved');
+    }
+    watch.pausedAt = p.lastUpdate;
+  }
+  const PAUSED_POLL_MS = 15000;
 
   /** Paused: a position from another device (socket updates the store) is taken over at once. */
   function followWhilePaused(vm) {
@@ -312,6 +363,7 @@
       await syncNow(vm);
     } else if (!playing) {
       followWhilePaused(vm);
+      pollWhilePaused(vm, false).catch(() => {});
     }
     watch.playing = playing;
   }
@@ -503,6 +555,9 @@
           .then(() => true, () => false);
       case 'chapters':
         return (vm.chapters || []).map((c, i) => ({ n: i + 1, title: c.title, start: c.start, end: c.end }));
+      case 'refreshPosition':
+        pollWhilePaused(vm, true).catch(() => {});
+        return true;
       case 'history':
         // listening sessions of a book on the server (all devices of this account), newest first
         return axios().$get('/api/me/item/listening-sessions/' + encodeURIComponent(arg) + '?itemsPerPage=60&page=0', { progress: false })

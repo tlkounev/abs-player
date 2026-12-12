@@ -446,6 +446,23 @@ app.whenReady().then(async () => {
   await exec("window.__storeProgress = { currentTime: 7000, lastUpdate: Date.now() + 5000 }; window.__serverProgress = { currentTime: 7000, lastUpdate: Date.now() }; window.__net.length = 0;");
   await wait(1400);
   check('follow while paused ' + JSON.stringify(await net()), (await net()).includes('phSeek:7000'));
+  // paused, the socket is down (store not updated): the server is asked itself (popup shown, PC woke up, every 15 s)
+  await exec("window.__storeProgress = null; window.__serverProgress = { currentTime: 9000, lastUpdate: Date.now() + 20000 }; window.__net.length = 0;");
+  await exec("window.__absPlayer.cmd('refreshPosition')");
+  await wait(500);
+  check('paused: server position without the socket ' + JSON.stringify(await net()), (await net()).includes('phSeek:9000'));
+  // the server cannot be read before play (waking up): the first sync of the player looks first
+  await exec("window.__serverProgress = null; window.__net.length = 0;");
+  await exec("window.__absPlayer.cmd('playPause')");
+  await wait(600);
+  await exec(`(() => { window.__serverProgress = { currentTime: 9900, lastUpdate: Date.now() + 40000 }; window.__net.length = 0; ${P}.playerHandler.sendProgressSync(9010); })()`);
+  await wait(500);
+  const nv = await net();
+  check('unreadable before play: newer server position wins over the first sync ' + JSON.stringify(nv), nv.includes('phSeek:9900') && !nv.some((x) => x.startsWith('progressSync')));
+  await exec("window.__absPlayer.cmd('playPause')");
+  await wait(1400);
+  await exec("window.__serverProgress = { currentTime: 7000, lastUpdate: 0 };");
+  await exec(`(() => { ${P}.currentTime = 7000; })()`);
   // handoff to another device: pause, save, close
   await exec("window.__storeProgress = null; window.__absPlayer.cmd('playPause')");
   await wait(300);

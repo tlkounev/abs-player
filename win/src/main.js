@@ -291,6 +291,7 @@ function showPopup() {
   popupWin.webContents.send('popup-shown');
   popupWin.show();
   popupWin.focus();
+  localCmd('refreshPosition').catch(() => {}); // paused here: another device may have moved the book meanwhile
 }
 
 function hidePopup() {
@@ -1147,6 +1148,10 @@ function createNotifyIcon() {
 
 // ---------- start ----------
 app.whenReady().then(() => {
+  // the PC woke up / was unlocked: the socket was down meanwhile, look at the server's position
+  const refreshPosition = () => setTimeout(() => localCmd('refreshPosition').catch(() => {}), 3000);
+  require('electron').powerMonitor.on('resume', refreshPosition);
+  require('electron').powerMonitor.on('unlock-screen', refreshPosition);
   // a monitor was disconnected / rearranged: windows left on it come back to the main one
   const keepOnScreen = () => {
     bringOnScreen(mainWin);

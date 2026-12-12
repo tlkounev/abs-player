@@ -1,7 +1,7 @@
 # ABS Player for Windows
 
 The Audiobookshelf web client as a desktop app with a mini player in the notification area (tray).
-Version 1.3.18.
+Version 1.3.19.
 
 **[⬇ Download ABS-Player-Setup.exe](https://github.com/tlkounev/abs-player/releases/download/win-latest/ABS-Player-Setup.exe)**
 · [all releases](https://github.com/tlkounev/abs-player/releases)
@@ -102,8 +102,11 @@ old position even when you listened elsewhere in the meantime (and overwrites th
 this the same way as ABS Player for Android:
 
 - on pause it saves the position to the server immediately,
-- before resuming it reads the server position and takes it over when another device moved it,
-- while paused it takes over a change from another device immediately ("Position taken over …").
+- before resuming it reads the server position and takes it over when another device moved it; when the server
+  cannot be read (PC waking up), the first save while playing looks first, so a newer position is never overwritten,
+- while paused it takes over a change from another device immediately ("Position taken over …") – from the live
+  events, and also by asking the server every 15 s, when the mini player opens and when the PC wakes up or is
+  unlocked (the live events stop while the PC sleeps).
 
 ## Languages
 
